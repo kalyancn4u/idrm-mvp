@@ -55,6 +55,14 @@ Outcome of the 2026-11 code and documentation review
   re-encoding still need an image library; PDFs are stored as received.
   Hand-checked, including a real JPEG and PNG made by Windows; not yet run
   in the app.
+- **The phone-reveal rule is written** (ADR-0015 D2, D5; G-5).
+  `shared.privacy.may_reveal` decides who may see a requester's phone: the
+  assigned team (until the grace window ends) and coordinators by one
+  recorded tap; admins and coordinators outside their region only by
+  break-glass (a listed reason plus a note); never other providers or
+  citizens; at most 20 reveals per person per hour. `coarse_grid` picks the
+  ~5 km grid for rural regions (D3). Table-tested; nothing calls them yet —
+  the reveal endpoint and the rural marker need the G-4 tables.
 - Sign-up accepts only the `citizen` and `provider` roles
 - The first admin password comes from `ADMIN_INITIAL_PASSWORD`; required in production
 - Both apps refuse to start in production on development defaults

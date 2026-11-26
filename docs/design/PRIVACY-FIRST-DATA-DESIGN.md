@@ -390,6 +390,16 @@ sequenceDiagram
 - **Time-boxed:** the reveal grants that field for 24 h; after that, tap again.
 - **Commit before raising** is not needed here; a refused reveal writes no row.
 
+**Progress (2026-11-26, written and table-tested, not called yet):** the
+decision is `may_reveal` in `shared/privacy.py` — one recorded tap for the
+assigned team (within the grace window) and for coordinators; break-glass
+with a listed reason and a typed note for admins (D5) and coordinators
+outside their region; the hourly limit applies to break-glass too. Two
+assumptions until decided: every coordinator counts as "own region" (no
+coordinator-to-region link yet, C-3), and "contact me only through the app"
+binds coordinators as well as providers (C-10). The endpoint, the
+`pii_reveals` row and the 24-hour expiry need G-4's tables.
+
 ### 8.6 Break-glass
 
 For the 🚨 cells. The viewer picks a reason (`life_safety`, `cross_region_support`,

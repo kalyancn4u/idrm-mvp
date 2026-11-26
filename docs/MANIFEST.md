@@ -4,7 +4,7 @@ A complete file-by-file inventory of the IDRM MVP repository: every file git
 tracks, grouped by folder, with one line on what it is for. Use it to find a
 file, or to check that a copy of the repository is complete.
 
-**Total tracked files: 278** (`git ls-files | wc -l`, 2026-11-25).
+**Total tracked files: 279** (`git ls-files | wc -l`, 2026-11-25).
 
 Not listed, because git does not track them: `.env`, `keys/`, `backups/`,
 `.venv/`, `__pycache__/`, `.vscode/` (editor settings stay on each machine;
@@ -93,7 +93,7 @@ Code used by both apps. Imports neither app, nor FastAPI, nor Flask
 | `enums.py` | All 35 domain enums |
 | `rate_limit.py` | Token bucket + Postgres fallback |
 | `lifecycle.py` | The incident state machine (the only place states change) |
-| `privacy.py` | Who sees how much of a request; snapping; summary scrubber; audit redaction (ADR-0015) |
+| `privacy.py` | Who sees how much of a request; snapping and the rural grid; who may reveal the phone (tap or break-glass); summary scrubber; audit redaction (ADR-0015) |
 | `image_metadata.py` | Remove GPS, time and device data from uploaded photos (JPEG, PNG, WebP), stdlib only (G-3) |
 | `geo.py` | Read a PostGIS point back as latitude/longitude |
 | `notifications.py` | Builds in-app notification rows |
@@ -307,7 +307,7 @@ The server installer; explained in `docs/infra/INFRASTRUCTURE-MASTER-PLAN.md`.
 | `lib/common.sh` | Lines every target script shares |
 | `targets/ubuntu-22.04-amd64.sh`, `ubuntu-22.04-arm64.sh`, `ubuntu-24.04-amd64.sh`, `ubuntu-24.04-arm64.sh` | One file per supported OS and CPU |
 
-## `tests/` (22 files)
+## `tests/` (23 files)
 
 Tests that write rows are marked `pg` and run only on a `*_test` database
 (CLAUDE.md rule 9).
@@ -319,7 +319,7 @@ Tests that write rows are marked `pg` and run only on a `*_test` database
 | `__init__.py` | Package marker |
 | `conftest.py` | Fixtures; refuses to write to a non-test database |
 
-### `tests/unit/` (8)
+### `tests/unit/` (9)
 
 | File | Purpose |
 |---|---|
@@ -329,6 +329,7 @@ Tests that write rows are marked `pg` and run only on a `*_test` database
 | `test_policies.py` | Policy shape + matching |
 | `test_entity_lists.py` | List evaluation |
 | `test_privacy.py` | Who-sees-what table, snapping, grace window, summary scrubber, audit redaction |
+| `test_reveal.py` | Who may reveal the requester's phone (tap, break-glass, hourly limit); rural grid |
 | `test_config_privacy.py` | Privacy/retention settings: defaults, ranges, cross-checks |
 | `test_image_metadata.py` | Photo metadata removal: what is dropped, what is kept, what is refused |
 
@@ -464,7 +465,7 @@ Where to start: `CLAUDE.md` at the root sends you to one file in
 Check that a copy of the repository is complete:
 
 ```bash
-# Count tracked files (should print 278 for this version)
+# Count tracked files (should print 279 for this version)
 git ls-files | wc -l
 
 # Verify the build

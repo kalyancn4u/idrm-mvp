@@ -133,9 +133,9 @@ arrives with G-4.
 
 | Setting | Default | Allowed | Used by | What it will do |
 |---|---|---|---|---|
-| `PRIVACY_RURAL_GRID_DEGREES` | `0.05` (~5.5 km) | 0.005 – 0.5, and ≥ the coarse grid | G-4 / G-5 (ADR-0015 D3) | Coarse grid for regions marked rural |
+| `PRIVACY_RURAL_GRID_DEGREES` | `0.05` (~5.5 km) | 0.005 – 0.5, and ≥ the coarse grid | G-4 / G-5 (ADR-0015 D3) | Coarse grid for regions marked rural. The rule exists (`shared.privacy.coarse_grid`); it waits for G-4's urban/rural marker on regions |
 | `PRIVACY_K_ANONYMITY` | `5` | 2 – 100 | G-9 | Smallest group a public or partner count may show; smaller groups are merged or hidden |
-| `PRIVACY_REVEAL_LIMIT_PER_HOUR` | `20` | 1 – 500 | G-5 | Phone reveals one person may make per hour; stops bulk harvesting |
+| `PRIVACY_REVEAL_LIMIT_PER_HOUR` | `20` | 1 – 500 | G-5 | Phone reveals one person may make per hour; stops bulk harvesting. The rule exists (`shared.privacy.may_reveal`, break-glass included); it waits for the reveal endpoint |
 | `PRIVACY_REVEAL_TTL_HOURS` | `24` | 1 – 168 | G-5 | How long one reveal stays valid before tapping again |
 
 ### 3.5 Retention, in days — Reserved for G-7

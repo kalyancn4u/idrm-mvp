@@ -23,9 +23,15 @@ The numbers (grid size, grace hours) are settings — see
 docs/design/DATA-CONFIGURATION.md. The functions take them as arguments, so
 this module stays free of configuration and easy to test.
 
-Not yet here (later Part G tasks): break-glass for admins (D5), the contact
-table and phone reveal, and the ~5 km grid for rural regions (D3) — regions
-have no rural marker yet.
+* Who may see the requester's phone (`may_reveal`): the assigned team and
+  coordinators by one recorded tap, admins and others only by break-glass
+  (D2, D5). Decision only, not yet called: the reveal endpoint needs the
+  contact table from G-4.
+* The ~5 km grid for rural regions (`coarse_grid`, D3) — also not called
+  yet, because regions have no rural marker until G-4.
+
+Not yet here: admins still get the full view in `incident_view` (D5 says
+break-glass only; changing it needs the console's review list first).
 
 Pure functions only: no database, no FastAPI, no Flask (CLAUDE.md rule 1),
 so the rules can be unit-tested as a table (tests/unit/test_privacy.py).
@@ -45,6 +51,7 @@ import math
 import re
 import uuid
 from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 # Defaults; the running app passes the configured values from shared/config.py.
@@ -123,6 +130,131 @@ def snap(value: float, step: float = COARSE_GRID_DEGREES) -> float:
     precision.
     """
     return round(math.floor(value / step + 0.5) * step, 6)
+
+
+RURAL_GRID_DEGREES = 0.05
+
+
+def coarse_grid(region_is_rural: bool | None, *, urban: float = COARSE_GRID_DEGREES,
+                rural: float = RURAL_GRID_DEGREES) -> float:
+    """The grid to snap a request's location to while providers browse (D3).
+
+    In a village a ~1 km cell may hold one house, so the "rough" location
+    would point at the home. Rural regions therefore use a ~5 km cell.
+    `None` (the region is not marked either way — every region today, until
+    G-4 adds the marker) means urban: the setting most people live under.
+    """
+    return rural if region_is_rural else urban
+
+
+# ---- Reveal on request: the phone number (D2, D5; design §7, §8.5, §8.6) ----
+#
+# Nobody below staff sees the requester's phone just by opening a request.
+# The assigned team and coordinators get it by ONE TAP that is recorded
+# (who, when, why) — not a barrier, but every disclosure becomes a deliberate
+# act that can be answered for later ("who called Meera?") and a stolen
+# account cannot harvest numbers in bulk without tripping the hourly limit.
+# Admins and others see it only through BREAK-GLASS: a reason from a fixed
+# list plus one typed line, reviewed afterwards by another person.
+#
+# This is the decision only. Writing the `pii_reveals` row, the audit row and
+# the 24-hour expiry needs tables from G-4; `POST /incidents/{id}/reveal`
+# comes with them.
+
+REVEALABLE_FIELDS = frozenset({"phone"})
+BREAK_GLASS_REASONS = frozenset({"life_safety", "cross_region_support", "data_subject_request", "legal"})
+REVEAL_LIMIT_PER_HOUR = 20
+
+
+@dataclass(frozen=True)
+class RevealDecision:
+    """The answer to "may this viewer see this field now?".
+
+    `reason` is a short code for logs, tests and the error message.
+    `record` — write a `pii_reveals` row and an audit row (without the value).
+    `break_glass` — allowed only because a break-glass reason was given;
+    the event goes on the review list.
+    """
+
+    allowed: bool
+    reason: str
+    record: bool = False
+    break_glass: bool = False
+
+
+def may_reveal(
+    *,
+    field: str,
+    role: str | None,
+    viewer_id: uuid.UUID | None,
+    status: str,
+    requester_id: uuid.UUID | None,
+    assigned_organization_id: uuid.UUID | None,
+    verified_org_ids: Collection[uuid.UUID] = (),
+    closed_at: datetime | None = None,
+    now: datetime | None = None,
+    grace_hours: int = ASSIGNEE_GRACE_HOURS,
+    requester_allows_reveal: bool = True,
+    coordinator_own_region: bool = True,
+    reveals_in_last_hour: int = 0,
+    limit_per_hour: int = REVEAL_LIMIT_PER_HOUR,
+    break_glass_reason: str | None = None,
+    break_glass_note: str | None = None,
+) -> RevealDecision:
+    """Decide whether `viewer` may see `field` of one request (design §7 table).
+
+    `requester_allows_reveal` — the requester's choice at submission (§7.2):
+    False means "contact me only through the app". It binds everyone; only
+    break-glass overrides it. Default True, the design's default, until G-4
+    stores the choice.
+    `coordinator_own_region` — whether the request is in the coordinator's
+    region. Coordinators have no region yet (PENDING-TASKS C-3), so the
+    default treats every request as theirs.
+    `reveals_in_last_hour` — how many fields this viewer revealed in the last
+    hour, counted by the caller; at `limit_per_hour` the answer is no.
+    """
+    if field not in REVEALABLE_FIELDS:
+        return RevealDecision(False, "unknown_field")
+
+    # The requester sees their own details; nothing to reveal or record.
+    if role == "citizen" and viewer_id is not None and viewer_id == requester_id:
+        return RevealDecision(True, "owner")
+
+    # Who could get it by a tap, before the requester's choice is applied.
+    if role == "provider":
+        view = incident_view(
+            role=role, viewer_id=viewer_id, status=status, requester_id=requester_id,
+            assigned_organization_id=assigned_organization_id,
+            verified_org_ids=verified_org_ids, closed_at=closed_at, now=now,
+            grace_hours=grace_hours,
+        )
+        by_tap = view == View.FULL     # verified, assigned, within the grace window
+        may_break_glass = False        # a provider who is not assigned has no reason to call
+    elif role == "coordinator":
+        by_tap = coordinator_own_region
+        may_break_glass = True
+    elif role == "admin":
+        by_tap = False                 # D5: admins run the platform, not rescues
+        may_break_glass = True
+    else:
+        return RevealDecision(False, "not_permitted")
+
+    if reveals_in_last_hour >= limit_per_hour:
+        return RevealDecision(False, "rate_limited")
+
+    if by_tap and requester_allows_reveal:
+        return RevealDecision(True, "one_tap", record=True)
+
+    if not may_break_glass:
+        if by_tap:
+            return RevealDecision(False, "requester_chose_app_only")
+        return RevealDecision(False, "not_assigned")
+
+    if break_glass_reason is None:
+        return RevealDecision(False, "needs_break_glass")
+    if break_glass_reason not in BREAK_GLASS_REASONS or not (break_glass_note or "").strip():
+        return RevealDecision(False, "bad_break_glass")
+    return RevealDecision(True, "break_glass", record=True, break_glass=True)
 
 
 # ---- Audit: record the fact, not the data (G-6, privacy design §8.9) ---------
